@@ -1,0 +1,41 @@
+{
+  "database": {
+    "static_mods": {
+      "C": 57.02146
+    },
+    "variable_mods": {
+      "M": [
+        15.9949
+      ],
+      "N": [
+        0.98402
+      ],
+      "Q": [
+        0.98402
+      ]
+    },
+    "ion_kinds": [
+      "b",
+      "y"
+    ]
+  },
+  "fragment_tol": {
+    "ppm": [
+      -20,
+      20
+    ]
+  },
+  "max_fragment_charge": 2,
+  "report_psms": 15,
+  "deisotope": true,
+  "max_peaks": 200,
+  "denovo": {
+    "emit_tags": false,
+    "min_peptide_confidence": 0.0,
+    "fragmentation": "hcd",
+    "aa_prior_weight": 40,
+    "tryptic_cterm_bonus": 1200,
+    "tryptic_internal_penalty": 80,
+    "node_merge_ppm": 3
+  }
+}

@@ -1,0 +1,55 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/dn-core",
+    "crates/dn-io",
+    "crates/dn-prep",
+    "crates/dn-graph",
+    "crates/dn-score",
+    "crates/dn-search",
+    "crates/dn-engine",
+    "crates/dn-config",
+    "crates/dn-cli",
+    "crates/dn-train",
+]
+# Default builds cover the engine. The offline trainer uses a pinned public Git
+# dependency; build it with `-p dn-train`, or check everything with `--workspace`.
+default-members = [
+    "crates/dn-core",
+    "crates/dn-io",
+    "crates/dn-prep",
+    "crates/dn-graph",
+    "crates/dn-score",
+    "crates/dn-search",
+    "crates/dn-engine",
+    "crates/dn-config",
+    "crates/dn-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+authors = ["FeNovo contributors"]
+repository = "https://github.com/pgarrett-scripps/FeNovo"
+rust-version = "1.75"
+
+[workspace.dependencies]
+dn-core = { path = "crates/dn-core" }
+dn-io = { path = "crates/dn-io" }
+dn-prep = { path = "crates/dn-prep" }
+dn-graph = { path = "crates/dn-graph" }
+dn-score = { path = "crates/dn-score" }
+dn-search = { path = "crates/dn-search" }
+dn-engine = { path = "crates/dn-engine" }
+dn-config = { path = "crates/dn-config" }
+rayon = "1.10"
+clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"

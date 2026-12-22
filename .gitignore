@@ -1,0 +1,6 @@
+/target
+**/*.rs.bk
+*.mgf
+!tests/**/*.mgf
+__pycache__/
+*.pyc

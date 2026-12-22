@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "FeNovo: a fast, open-source, non-deep-learning de novo peptide sequencer"
+authors:
+  - family-names: Garrett
+    given-names: Patrick
+    affiliation: "The Scripps Research Institute"
+  - family-names: Yates
+    given-names: "John R."
+    name-suffix: III
+    affiliation: "The Scripps Research Institute"
+license: MIT
+version: 0.1.0
+repository-code: "https://github.com/pgarrett-scripps/FeNovo"
+keywords:
+  - de novo sequencing
+  - proteomics
+  - tandem mass spectrometry
+  - spectrum graph
+  - gradient boosting
+  - Rust

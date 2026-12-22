@@ -1,0 +1,5 @@
+# Pins the toolchain used to build, test and benchmark FeNovo.
+[toolchain]
+channel = "1.91.0"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

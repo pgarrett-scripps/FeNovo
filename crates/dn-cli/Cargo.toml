@@ -1,0 +1,27 @@
+[package]
+name = "dn-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "fenovo"
+path = "src/main.rs"
+
+[dependencies]
+dn-core.workspace = true
+dn-io.workspace = true
+dn-graph.workspace = true
+dn-engine.workspace = true
+dn-config.workspace = true
+rayon.workspace = true
+clap.workspace = true
+mimalloc = "0.1"
+
+[features]
+default = []
+# Forward optional input-format readers from dn-io.
+mzml = ["dn-io/mzml"]
+bruker = ["dn-io/bruker"]

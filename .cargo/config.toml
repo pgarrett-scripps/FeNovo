@@ -1,0 +1,5 @@
+# Build for the host CPU's full instruction set (AVX/FMA). The spectral-match and
+# scoring inner loops are float-heavy; this gives ~8% throughput for free. Note:
+# binaries built this way are not portable across CPU microarchitectures.
+[build]
+rustflags = ["-C", "target-cpu=native"]

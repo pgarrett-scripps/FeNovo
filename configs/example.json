@@ -1,0 +1,27 @@
+{
+  "database": {
+    "static_mods": {
+      "C": 57.02146
+    },
+    "variable_mods": {
+      "M": [15.9949],
+      "N": [0.98402],
+      "Q": [0.98402]
+    },
+    "max_variable_mods": 3,
+    "ion_kinds": ["b", "y"]
+  },
+  "fragment_tol": {
+    "ppm": [-20, 20]
+  },
+  "max_fragment_charge": 2,
+  "report_psms": 5,
+  "deisotope": true,
+  "max_peaks": 150,
+  "denovo": {
+    "emit_tags": true,
+    "tag_min_len": 3,
+    "min_peptide_confidence": 0.5,
+    "fragmentation": "hcd"
+  }
+}

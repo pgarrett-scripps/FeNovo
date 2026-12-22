@@ -1,0 +1,23 @@
+[package]
+name = "dn-train"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+# Offline model training in pure Rust, via sequoia-boost (an XGBoost
+# reimplementation). Replaces the Python trainers (train_node_model.py,
+# train_ranker.py). NOT part of the `fenovo` engine binary — the shipped
+# sequencer depends on none of this; it only reads the exported JSON models.
+[[bin]]
+name = "dn-train"
+path = "src/main.rs"
+
+[dependencies]
+dn-graph.workspace = true
+sequoia-boost = { git = "https://github.com/pgarrett-scripps/sequoia-boost.git", rev = "5c2772eef6e34c838bfd114fa34b5ba3455544ec" }
+clap.workspace = true
+serde = { workspace = true }
+serde_json.workspace = true
+anyhow = "1"
