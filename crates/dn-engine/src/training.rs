@@ -56,6 +56,7 @@ pub(crate) fn is_exact_masses(pred: &[f64], truth: &[f64]) -> bool {
 /// candidate is the exact peptide.
 pub fn candidate_training_rows(spec: &Spectrum, cfg: &EngineConfig, truth_masses: &[f64]) -> Vec<(Vec<f32>, f32)> {
     let clean = preprocess(spec, &cfg.alphabet, &cfg.prep);
+    let group = cfg.groups.as_deref().and_then(|d| d.group(&spec.id, cfg.model.total_residue_mass(spec.precursor_neutral_mass()), spec.precursor_charge));
     let graph = build_graph_scored(
         &clean,
         &cfg.alphabet,
@@ -64,10 +65,14 @@ pub fn candidate_training_rows(spec: &Spectrum, cfg: &EngineConfig, truth_masses
         cfg.node_model.as_deref(),
         cfg.edge_model.as_deref(),
     );
-    let peptides = search_peptides_diverse(&graph, cfg.k, cfg.diversity_cap);
+    let peptides = match cfg.crf.as_deref() {
+        Some(c) => c.paths(&clean, cfg, group.as_ref()),
+        None => search_peptides_diverse(&graph, cfg.k, cfg.diversity_cap),
+    };
     let total = graph.total_residue_mass;
     let best_dp = peptides.first().map(|p| p.score).unwrap_or(0.0);
-    let mut candidate_cache = CandidateCache::default();
+    let mut candidate_cache = CandidateCache { group, ..Default::default() };
+    candidate_cache.prepare_fragments(cfg, spec, &peptides);
     let mut out = Vec::with_capacity(peptides.len());
     for (dp_rank, p) in peptides.iter().enumerate() {
         let res: Vec<f64> = p.edges.iter().flat_map(|e| e.residues.iter().map(|r| r.mass)).collect();

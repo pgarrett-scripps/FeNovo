@@ -8,22 +8,15 @@ repository.workspace = true
 
 [dependencies]
 dn-core.workspace = true
-# mzML reading uses a self-contained streaming parser (ported from Sage's
-# hand-written quick-xml reader), so the dependency surface is small and there is
-# no C toolchain requirement (pure-Rust deflate backend).
-quick-xml = { version = "0.36", optional = true }
-base64 = { version = "0.22", optional = true }
-flate2 = { version = "1", optional = true, default-features = false, features = ["rust_backend"] }
-timsrust = { version = "0.4", optional = true }
+# Thermo, Bruker and mzML files. Not on crates.io yet, so pinned to a commit.
+rawbridge = { git = "https://github.com/pgarrett-scripps/rawbridge", rev = "df912f83c97a2ab3214733f850f6b5398a1373e4", default-features = false, features = ["thermo", "bruker", "mzml"], optional = true }
+rayon = { workspace = true, optional = true }
+
+[features]
+default = []
+# Instrument files: Thermo `.raw`, Bruker `.d` (timsTOF), mzML.
+raw = ["dep:rawbridge", "dep:rayon"]
 
 [dev-dependencies]
 # The mzML test builds its own base64 payloads.
 base64 = "0.22"
-
-[features]
-default = []
-# Enables mzML reading via a native quick-xml parser (no mzdata, no cmake).
-mzml = ["dep:quick-xml", "dep:base64", "dep:flate2"]
-# Enables native Bruker timsTOF (.d / TDF, miniTDF) reading via `timsrust` —
-# the same reader Sage uses, so no vendor conversion step is needed.
-bruker = ["dep:timsrust"]

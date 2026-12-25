@@ -43,6 +43,7 @@ struct RawConfig {
     database: Database,
     fragment_tol: Option<TolSpec>,
     max_fragment_charge: Option<u8>,
+    #[serde(alias = "candidates")]
     report_psms: Option<usize>,
     deisotope: Option<bool>,
     max_peaks: Option<usize>,
@@ -201,6 +202,9 @@ struct DeNovo {
     /// the top-1 is refined. Defaults to 1.0, trading some candidate coverage
     /// for throughput; DN_REFINE_GATE=inf disables the gate.
     refine_gate: Option<f64>,
+    /// Keep the unrefined top answer when the reranker scores it at least this
+    /// much above the best refined one. Unset: always report the refined answer.
+    refine_keep_margin: Option<f64>,
 }
 
 impl Default for DeNovo {
@@ -238,6 +242,7 @@ impl Default for DeNovo {
             refine: None,
             refine_m: None,
             refine_gate: None,
+            refine_keep_margin: None,
         }
     }
 }
@@ -320,6 +325,7 @@ fn build(raw: RawConfig) -> LoadedConfig {
         refine: raw.denovo.refine.unwrap_or(false),
         refine_m: raw.denovo.refine_m.unwrap_or(10),
         refine_gate: raw.denovo.refine_gate.unwrap_or(1.0),
+        refine_keep_margin: raw.denovo.refine_keep_margin,
         ..Default::default()
     };
     // --- Enzyme (digest priors) ---

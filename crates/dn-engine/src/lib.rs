@@ -11,6 +11,13 @@ use dn_search::{search_peptides_diverse, search_tags};
 use rayon::prelude::*;
 use std::sync::Arc;
 
+pub mod crf;
+pub mod drift;
+pub mod fragments;
+pub mod exchange;
+pub mod group;
+pub mod monoisotope;
+pub mod related;
 mod config;
 mod refine;
 mod rerank;
@@ -38,6 +45,8 @@ pub mod prof {
     pub static PREP: AtomicU64 = AtomicU64::new(0);
     pub static GRAPH: AtomicU64 = AtomicU64::new(0);
     pub static DP: AtomicU64 = AtomicU64::new(0);
+    pub static CRF_GRAPH: AtomicU64 = AtomicU64::new(0);
+    pub static CRF_NET: AtomicU64 = AtomicU64::new(0);
     pub static RERANK: AtomicU64 = AtomicU64::new(0);
     pub static REFINE: AtomicU64 = AtomicU64::new(0);
     /// Whether profiling is on. Read from `DN_PROFILE` once and cached, so the hot
@@ -62,8 +71,8 @@ pub mod prof {
     pub fn dump() {
         let g = |c: &AtomicU64| c.load(Ordering::Relaxed) as f64 / 1e9;
         eprintln!(
-            "[prof] prep={:.2}s graph={:.2}s dp={:.2}s rerank={:.2}s refine={:.2}s",
-            g(&PREP), g(&GRAPH), g(&DP), g(&RERANK), g(&REFINE)
+            "[prof] prep={:.2}s graph={:.2}s dp={:.2}s (crf graph={:.2}s net={:.2}s) rerank={:.2}s refine={:.2}s",
+            g(&PREP), g(&GRAPH), g(&DP), g(&CRF_GRAPH), g(&CRF_NET), g(&RERANK), g(&REFINE)
         );
     }
 }
@@ -83,11 +92,18 @@ pub fn sequence_one(spec: &Spectrum, cfg: &EngineConfig) -> SequencingResult {
     let clean = preprocess(spec, &cfg.alphabet, &cfg.prep);
     prof::stop(&prof::PREP, _t);
     let _t = prof::start();
-    let mut graph = build_graph_scored(&clean, &cfg.alphabet, &cfg.model, &cfg.scoring, cfg.node_model.as_deref(), cfg.edge_model.as_deref());
+    // The whole-path scorer builds its own graph, so this one is then only needed by the fallbacks.
+    let scored_graph = |sc: &dn_core::ScoringConfig| {
+        build_graph_scored(&clean, &cfg.alphabet, &cfg.model, sc, cfg.node_model.as_deref(), cfg.edge_model.as_deref())
+    };
+    let mut graph = cfg.crf.is_none().then(|| scored_graph(&cfg.scoring));
     prof::stop(&prof::GRAPH, _t);
 
     let _t = prof::start();
-    let mut peptides = search_peptides_diverse(&graph, cfg.k, cfg.diversity_cap);
+    let mut peptides = match cfg.crf.as_deref() {
+        Some(c) => c.paths(&clean, cfg, None),
+        None => search_peptides_diverse(graph.as_ref().unwrap(), cfg.k, cfg.diversity_cap),
+    };
     prof::stop(&prof::DP, _t);
 
     // Coverage fallback: if no full source->sink path formed (a >2-residue gap of
@@ -100,10 +116,11 @@ pub fn sequence_one(spec: &Spectrum, cfg: &EngineConfig) -> SequencingResult {
         if sc.triple_penalty <= 0.0 {
             sc.triple_penalty = 2.0;
         }
-        graph = build_graph_scored(&clean, &cfg.alphabet, &cfg.model, &sc, cfg.node_model.as_deref(), cfg.edge_model.as_deref());
-        peptides = search_peptides_diverse(&graph, cfg.k, cfg.diversity_cap);
+        let g = scored_graph(&sc);
+        peptides = search_peptides_diverse(&g, cfg.k, cfg.diversity_cap);
+        graph = Some(g);
     }
-    let total = graph.total_residue_mass;
+    let total = cfg.model.total_residue_mass(clean.precursor_neutral_mass);
 
     // Rerank candidates by a spectral-match score: regenerate each candidate's
     // theoretical fragments and score them against the observed (decharged)
@@ -115,6 +132,9 @@ pub fn sequence_one(spec: &Spectrum, cfg: &EngineConfig) -> SequencingResult {
     // the spectral score only, so prior/penalty terms don't distort it.
     let best_dp = peptides.first().map(|p| p.score).unwrap_or(0.0);
     let mut candidate_cache = CandidateCache::default();
+    if cfg.rerank_model.is_some() {
+        candidate_cache.prepare_fragments(cfg, spec, &peptides);
+    }
     let _t = prof::start();
     let mut scored: Vec<(f64, f64, usize, usize, &Path)> = if let Some(m) = cfg.rerank_model.as_deref() {
         // Two-stage rerank. Stage 1: cheap spectral_match for ALL candidates.
@@ -199,7 +219,7 @@ pub fn sequence_one(spec: &Spectrum, cfg: &EngineConfig) -> SequencingResult {
         } else {
             confidence(*spec, runner_up, p.residue_len())
         };
-        let mut c = make_candidate(&graph, p, conf, ResultKind::FullPeptide);
+        let mut c = make_candidate(p, conf, Vec::new(), ResultKind::FullPeptide);
         c.score = *rank;
         // Per-residue confidence from bidirectional (b/y) consensus. The top-1's
         // value is always recomputed from `top_residues` after refinement, so
@@ -231,6 +251,7 @@ pub fn sequence_one(spec: &Spectrum, cfg: &EngineConfig) -> SequencingResult {
             max_seg_res: REFINE_MAX_SEG_RES,
             max_seg_mass: REFINE_MAX_SEG_MASS,
             arr_cache: std::cell::RefCell::new(std::collections::HashMap::new()),
+            sums: SumTable::of(&cfg.alphabet),
         };
         // Refine the top-M backbones and re-rank the refined sequences. The
         // default is M=10.
@@ -250,10 +271,14 @@ pub fn sequence_one(spec: &Spectrum, cfg: &EngineConfig) -> SequencingResult {
         // Seed with the UN-refined #1 (its score already carries the proteome
         // penalty), so refine can only win if it doesn't worsen the proteome fit —
         // refine must not re-spell a bridged gap away from the proteome's choice.
-        if cfg.proteome_kmers.as_deref().filter(|_| cfg.proteome_weight != 0.0).is_some() {
+        // `refine_keep_margin` seeds it too, handicapped by that margin.
+        let proteome_on = cfg.proteome_kmers.is_some() && cfg.proteome_weight != 0.0;
+        let keep_margin =
+            if proteome_on { Some(0.0) } else { cfg.refine_keep_margin.filter(|_| cfg.rerank_model.is_some()) };
+        if let Some(margin) = keep_margin {
             let seq0: Vec<dn_core::ResidueLabel> =
                 scored[0].4.edges.iter().flat_map(|e| e.residues.iter().cloned()).collect();
-            best = Some((scored[0].0, seq0));
+            best = Some((scored[0].0 - margin, seq0));
         }
         for (dp_rank, (_, _, _, _, p)) in scored.iter().take(m).enumerate() {
             let start: Vec<dn_core::ResidueLabel> =
@@ -328,13 +353,14 @@ pub fn sequence_one(spec: &Spectrum, cfg: &EngineConfig) -> SequencingResult {
     let best_conf = candidates.first().map(|c| c.confidence).unwrap_or(0.0);
     let need_tags = cfg.emit_tags && (candidates.is_empty() || best_conf < cfg.min_peptide_confidence);
     if need_tags {
+        let graph = graph.unwrap_or_else(|| scored_graph(&cfg.scoring));
         let mut tags: Vec<Candidate> = search_tags(&graph, cfg.k, cfg.tag_min_len)
             .iter()
             .map(|p| {
                 let conf = confidence(p.score, None, p.residue_len());
                 let n_term_gap = graph.nodes[*p.nodes.first().unwrap()].mass;
                 let c_term_gap = graph.total_residue_mass - graph.nodes[*p.nodes.last().unwrap()].mass;
-                make_candidate(&graph, p, conf, ResultKind::Tag { n_term_gap, c_term_gap })
+                make_candidate(p, conf, per_residue_confidence(&graph, p), ResultKind::Tag { n_term_gap, c_term_gap })
             })
             .collect();
         tags.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
@@ -349,12 +375,12 @@ pub fn sequence_one(spec: &Spectrum, cfg: &EngineConfig) -> SequencingResult {
     }
 }
 
-fn make_candidate(graph: &dn_graph::SpectrumGraph, p: &Path, conf: f64, kind: ResultKind) -> Candidate {
+fn make_candidate(p: &Path, conf: f64, residue_confidence: Vec<f32>, kind: ResultKind) -> Candidate {
     Candidate {
         peptide: p.peptide(),
         score: p.score,
         confidence: conf,
-        residue_confidence: per_residue_confidence(graph, p),
+        residue_confidence,
         kind,
     }
 }
