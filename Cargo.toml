@@ -32,7 +32,7 @@ edition = "2021"
 license = "MIT"
 authors = ["FeNovo contributors"]
 repository = "https://github.com/pgarrett-scripps/FeNovo"
-rust-version = "1.75"
+rust-version = "1.97"
 
 [workspace.dependencies]
 dn-core = { path = "crates/dn-core" }

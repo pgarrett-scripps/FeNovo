@@ -7,7 +7,7 @@ static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 use std::fs::File;
 use std::io::{self, BufWriter, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use clap::{Parser, Subcommand};
@@ -37,9 +37,11 @@ enum Command {
     GenMgf(GenMgfArgs),
     /// Benchmark accuracy against an annotated MGF (SEQ= ground truth).
     Bench(BenchArgs),
-    /// Convert any supported input (.d / .mzML / .mgf) to MGF, preserving the
+    /// Convert any supported input (.raw / .d / .mzML / .mgf) to MGF, preserving the
     /// spectrum id as the TITLE (e.g. `index=N` for Bruker .d).
     Convert(ConvertArgs),
+    /// Score supplied sequences on each spectrum beside its own candidates.
+    Exchange(ExchangeArgs),
     /// Dump labelled node-scorer training data (CSV) from an annotated MGF.
     TrainDump(TrainDumpArgs),
 }
@@ -47,12 +49,25 @@ enum Command {
 
 #[derive(Parser)]
 struct RunArgs {
-    /// Input file: MGF, mzML (feature `mzml`), or Bruker .d folder (feature `bruker`).
-    #[arg(short, long)]
-    input: PathBuf,
+    /// Input files: MGF, Thermo .raw, Bruker .d folders or mzML.
+    /// Runs given together can share evidence with --related, so give replicates and
+    /// fractions of one sample together. With several, ids become `file|id`.
+    #[arg(short, long, num_args = 1.., required = true)]
+    input: Vec<PathBuf>,
     /// Output TSV file (stdout if omitted).
     #[arg(short, long)]
     output: Option<PathBuf>,
+    /// Folder of models that use related spectra (crf.txt, rerank.json, confidence.txt,
+    /// optional share.txt): spectra of the same peptide share fragment evidence and vote.
+    #[arg(long)]
+    related: Option<PathBuf>,
+    /// With --related: share fragment evidence, but let every spectrum answer for itself.
+    #[arg(long, requires = "related", default_value_t = false)]
+    no_voting: bool,
+    /// Correct precursor masses first, per input file and without labels: the m/z drift, and
+    /// for Bruker .d input also wrong isotope picks, checked against MS1. For timsTOF data.
+    #[arg(long, default_value_t = false)]
+    fix_precursor: bool,
     #[command(flatten)]
     engine: EngineArgs,
     #[command(flatten)]
@@ -171,6 +186,9 @@ struct TrainDumpArgs {
     /// so candidates match inference.
     #[arg(long, default_value_t = false)]
     candidates: bool,
+    /// With --candidates: also dump the internal-fragment and immonium features.
+    #[arg(long, default_value_t = false)]
+    fragments: bool,
     /// Dump fragment-intensity training rows (local sequence → observed intensity).
     #[arg(long, default_value_t = false)]
     intensity: bool,
@@ -189,47 +207,32 @@ struct TrainDumpArgs {
 
 
 
-/// Read spectra from an input path, dispatching on extension. mzML and Bruker
-/// require the `mzml` / `bruker` build features respectively.
-fn read_spectra(input: &PathBuf) -> io::Result<Vec<dn_core::Spectrum>> {
-    let ext = input
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(|e| e.to_ascii_lowercase())
-        .unwrap_or_default();
-    match ext.as_str() {
-        "mgf" => read_mgf(input),
-        "d" => read_bruker_dispatch(input),
-        "mzml" => read_mzml_dispatch(input),
-        other => Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            format!("unsupported input extension {other:?}; use .mgf, .mzML, or a Bruker .d folder"),
-        )),
-    }
+/// Read spectra from an input path: MGF by its extension, anything else by content.
+fn read_spectra(input: &Path) -> io::Result<Vec<dn_core::Spectrum>> {
+    if input.extension().is_some_and(|e| e.eq_ignore_ascii_case("mgf")) { read_mgf(input) } else { read_raw(input) }
 }
 
-#[cfg(feature = "bruker")]
-fn read_bruker_dispatch(input: &PathBuf) -> io::Result<Vec<dn_core::Spectrum>> {
-    dn_io::read_bruker(input).map_err(|e| io::Error::new(io::ErrorKind::Other, e))
+#[cfg(feature = "raw")]
+fn read_raw(input: &Path) -> io::Result<Vec<dn_core::Spectrum>> {
+    dn_io::read_raw(input).map_err(io::Error::other)
 }
-#[cfg(not(feature = "bruker"))]
-fn read_bruker_dispatch(_: &PathBuf) -> io::Result<Vec<dn_core::Spectrum>> {
-    Err(io::Error::new(
-        io::ErrorKind::Unsupported,
-        "Bruker .d input requires building with `--features bruker`",
-    ))
+#[cfg(not(feature = "raw"))]
+fn read_raw(_: &Path) -> io::Result<Vec<dn_core::Spectrum>> {
+    Err(io::Error::new(io::ErrorKind::Unsupported, "input other than .mgf requires building with `--features raw`"))
 }
 
-#[cfg(feature = "mzml")]
-fn read_mzml_dispatch(input: &PathBuf) -> io::Result<Vec<dn_core::Spectrum>> {
-    dn_io::read_mzml(input)
+/// Second precursor masses of a Bruker run as (position in `spectra`, m/z, score gap).
+#[cfg(feature = "raw")]
+fn second_masses(input: &Path, spectra: &[dn_core::Spectrum]) -> io::Result<Vec<(usize, f64, f64)>> {
+    if !input.join("analysis.tdf").is_file() { return Ok(Vec::new()); }
+    let m = dn_io::ms1::second_masses(input).map_err(io::Error::other)?;
+    // The reader names a spectrum by its precursor's position.
+    let at = |s: &dn_core::Spectrum| s.id.rsplit_once("index=")?.1.parse::<usize>().ok();
+    Ok(spectra.iter().enumerate().filter_map(|(i, s)| { let x = m.get(at(s)?).copied()??; Some((i, x.mz, x.gap)) }).collect())
 }
-#[cfg(not(feature = "mzml"))]
-fn read_mzml_dispatch(_: &PathBuf) -> io::Result<Vec<dn_core::Spectrum>> {
-    Err(io::Error::new(
-        io::ErrorKind::Unsupported,
-        "mzML input requires building with `--features mzml`",
-    ))
+#[cfg(not(feature = "raw"))]
+fn second_masses(_: &Path, _: &[dn_core::Spectrum]) -> io::Result<Vec<(usize, f64, f64)>> {
+    Ok(Vec::new())
 }
 
 fn run(args: RunArgs) -> io::Result<()> {
@@ -239,13 +242,51 @@ fn run(args: RunArgs) -> io::Result<()> {
     }
     args.models.attach(&mut cfg)?;
     args.priors.apply(&mut cfg)?;
+    let related = args.related.as_deref().map(|d| dn_engine::related::RelatedModels::load(d, &cfg)).transpose()
+        .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
 
-    eprintln!("Reading {} ...", args.input.display());
-    let spectra = read_spectra(&args.input)?;
-    eprintln!("Loaded {} spectra; sequencing on {} threads ...", spectra.len(), rayon::current_num_threads());
+    let mut runs = Vec::new();
+    for p in &args.input {
+        eprintln!("Reading {} ...", p.display());
+        runs.push(read_spectra(p)?);
+    }
+    if runs.len() > 1 {
+        let name = |p: &PathBuf| p.file_stem().unwrap_or(p.as_os_str()).to_string_lossy().into_owned();
+        let names: Vec<String> = args.input.iter().map(name).collect();
+        if (1..names.len()).any(|i| names[..i].contains(&names[i])) {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "input files need different names"));
+        }
+        for (r, n) in runs.iter_mut().zip(&names) { for s in r { s.id = format!("{n}|{}", s.id); } }
+    }
+    eprintln!("Loaded {} spectra; sequencing on {} threads ...", runs.iter().map(Vec::len).sum::<usize>(), rayon::current_num_threads());
 
     let t0 = Instant::now();
-    let results = sequence_all(&spectra, &cfg);
+    if args.fix_precursor {
+        if cfg.crf.is_none() || cfg.rerank_model.is_none() {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "--fix-precursor needs --crf-model and --rerank-model"));
+        }
+        for (r, p) in runs.iter_mut().zip(&args.input) {
+            let drift = dn_engine::drift::precursor_drift(r, &cfg);
+            match &drift {
+                Some(d) => {
+                    eprintln!("{}: precursor drift from {} answers: {:.2} ppm at m/z 400, {:.2} at 1000; corrected", p.display(), d.n, d.ppm(400.0), d.ppm(1000.0));
+                    d.apply(r);
+                }
+                None => eprintln!("{}: too few confident answers to fit the precursor drift; left as is", p.display()),
+            }
+            let mut second = second_masses(p, r)?;
+            for x in &mut second { if let Some(d) = &drift { x.1 = d.correct(x.1); } }
+            if !second.is_empty() {
+                let n = dn_engine::monoisotope::choose_masses(r, &second, &cfg);
+                eprintln!("{}: MS1 suggests another monoisotopic mass for {} spectra; {n} taken", p.display(), second.len());
+            }
+        }
+    }
+    let spectra: Vec<dn_core::Spectrum> = runs.into_iter().flatten().collect();
+    let results = match &related {
+        Some(m) => dn_engine::related::sequence_related(&spectra, &cfg, m, !args.no_voting),
+        None => sequence_all(&spectra, &cfg),
+    };
     let dt = t0.elapsed();
 
     let mut out: Box<dyn Write> = match &args.output {
@@ -268,6 +309,64 @@ fn run(args: RunArgs) -> io::Result<()> {
     if std::env::var("DN_PROFILE").is_ok() {
         dn_engine::prof::dump();
     }
+    Ok(())
+}
+
+#[derive(Parser)]
+struct ExchangeArgs {
+    #[arg(short, long)]
+    input: PathBuf,
+    #[arg(short, long)]
+    output: PathBuf,
+    /// Lines of `spectrum id<TAB>peptide peptide ...`. With it, only the supplied
+    /// sequences are written, and spectra without any are skipped.
+    #[arg(long)]
+    supplied: Option<PathBuf>,
+    /// Own candidates written per spectrum, best first.
+    #[arg(long, default_value_t = 40)]
+    top: usize,
+    #[command(flatten)]
+    engine: EngineArgs,
+    #[command(flatten)]
+    models: ModelArgs,
+    #[command(flatten)]
+    priors: PriorArgs,
+}
+
+/// One line per spectrum: id, then `peptide:reranker score:path score:path rank:flag`
+/// with flag s (searched), r (refined), p (supplied, on the graph) or u (supplied, not).
+fn exchange(args: ExchangeArgs) -> io::Result<()> {
+    use dn_engine::exchange::{score_candidates, Source};
+    use rayon::prelude::*;
+    let mut cfg = args.engine.build(Preset::Agnostic)?;
+    args.models.attach(&mut cfg)?;
+    args.priors.apply(&mut cfg)?;
+    if cfg.crf.is_none() || cfg.rerank_model.is_none() {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "exchange needs --crf-model and --rerank-model"));
+    }
+    let text = args.supplied.as_ref().map(std::fs::read_to_string).transpose()?;
+    let supplied: Option<std::collections::HashMap<&str, Vec<&str>>> = text.as_ref().map(|t| {
+        t.lines().filter_map(|l| l.split_once('\t')).map(|(id, p)| (id, p.split(' ').collect())).collect()
+    });
+    let spectra = read_spectra(&args.input)?;
+    let t0 = Instant::now();
+    let lines: Vec<String> = spectra.par_iter().filter_map(|s| {
+        let offers = match &supplied { Some(m) => m.get(s.id.as_str())?.as_slice(), None => &[] };
+        let mut c = score_candidates(s, &cfg, offers);
+        if supplied.is_some() { c.retain(|x| x.source == Source::Supplied); }
+        c.sort_by(|a, b| b.score.total_cmp(&a.score));
+        if supplied.is_none() { c.truncate(args.top); }
+        let mut l = s.id.clone();
+        for x in &c {
+            let f = match x.source { Source::Search => 's', Source::Refined => 'r', Source::Supplied if x.spelled => 'p', _ => 'u' };
+            l += &format!("\t{}:{:.4}:{:.3}:{}:{f}", x.peptide, x.score, x.path_score, x.path_rank);
+        }
+        Some(l)
+    }).collect();
+    let mut out = BufWriter::new(File::create(&args.output)?);
+    for l in &lines { writeln!(out, "{l}")?; }
+    out.flush()?;
+    eprintln!("Done: {} spectra in {:.1}s", lines.len(), t0.elapsed().as_secs_f64());
     Ok(())
 }
 
@@ -294,7 +393,7 @@ fn demo(args: DemoArgs) -> io::Result<()> {
 
 #[derive(Parser)]
 struct ConvertArgs {
-    /// Input file: MGF, mzML (feature `mzml`), or Bruker .d folder (feature `bruker`).
+    /// Input file: MGF, Thermo .raw, Bruker .d folder or mzML.
     #[arg(short, long)]
     input: PathBuf,
     /// Output MGF path.
@@ -410,6 +509,9 @@ fn train_dump(args: TrainDumpArgs) -> io::Result<()> {
     let mut cfg = args.engine.build(Preset::Hcd)?;
     // Node/edge/intensity scorers are needed so dumped candidates match inference.
     args.models.attach(&mut cfg)?;
+    if args.fragments {
+        cfg.fragment_features = dn_engine::fragments::NAMES.len();
+    }
     args.priors.apply(&mut cfg)?;
 
     eprintln!("Reading {} ...", args.input.display());
@@ -440,6 +542,7 @@ fn main() {
         Command::Bench(a) => bench(a),
         Command::Convert(a) => convert(a),
         Command::TrainDump(a) => train_dump(a),
+        Command::Exchange(a) => exchange(a),
     };
     if let Err(e) = result {
         eprintln!("error: {e}");

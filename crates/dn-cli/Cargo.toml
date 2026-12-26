@@ -21,7 +21,6 @@ clap.workspace = true
 mimalloc = "0.1"
 
 [features]
-default = []
-# Forward optional input-format readers from dn-io.
-mzml = ["dn-io/mzml"]
-bruker = ["dn-io/bruker"]
+default = ["raw"]
+# Read Thermo `.raw`, Bruker `.d` and mzML; without it only MGF.
+raw = ["dn-io/raw"]

@@ -114,7 +114,7 @@ pub fn run_fdr(spectra: &[Spectrum], cfg: &EngineConfig, n_decoys: usize, remova
     println!("targets: {t}, decoys: {d}");
     println!("targetFDR  cutoff   accepted   estFDR   TRUEerror");
     for level in [0.01, 0.05, 0.10, 0.20] {
-        let pick = (0..curve.len()).filter(|&i| q[i] <= level).next_back();
+        let pick = (0..curve.len()).rfind(|&i| q[i] <= level);
         match pick {
             Some(i) => {
                 let (acc, cutoff, est, tru) = curve[i];
