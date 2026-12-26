@@ -7,7 +7,7 @@ on a CPU, and is open source under the MIT license.
 - **Uses repeat measurements.** Most runs fragment the same peptide more than
   once. FeNovo finds those spectra without labels and lets them share fragment
   evidence and vote on the answer.
-- **Fast without a GPU.** About 1,700 tryptic Orbitrap HCD spectra per second
+- **Fast without a GPU.** About 1,500 tryptic Orbitrap HCD spectra per second
   with 20 threads on a laptop CPU (Intel i7-12700H), using 2 to 3 GB of memory.
 - **Reads raw files.** Thermo `.raw`, Bruker timsTOF `.d`, mzML and MGF, with no
   vendor software.
