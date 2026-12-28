@@ -2,12 +2,40 @@
 
 use super::*;
 
+/// Internal-fragment peaks, all peaks as (m/z, intensity), and the residue masses.
+type FragmentEvidence = (crate::fragments::FragmentPeaks, Vec<(f64, f64)>, Vec<f64>);
+
 /// Reusable work for ONE processed spectrum. Keep it through both reranking and
 /// refinement; never reuse it for a different spectrum or precursor charge.
 #[derive(Default)]
-pub(crate) struct CandidateCache {
-    intensities: std::collections::HashMap<u64, f64>,
-    top_peaks: Option<Vec<usize>>,
+pub(crate) struct CandidateCache<'a> {
+    pub(crate) group: Option<crate::group::Group<'a>>,
+    pub(crate) intensities: dn_graph::IntMap<f64>,
+    pub(crate) top_peaks: Option<Vec<usize>>,
+    pub(crate) fragments: Option<FragmentEvidence>,
+}
+
+impl CandidateCache<'_> {
+    /// Prepare the internal-fragment and immonium evidence. `leading`: the search's
+    /// candidates, best first.
+    pub(crate) fn prepare_fragments(&mut self, cfg: &EngineConfig, spec: &Spectrum, leading: &[Path]) {
+        if cfg.fragment_features == 0 {
+            return;
+        }
+        let lead: Vec<Vec<f64>> = leading
+            .iter()
+            .take(crate::fragments::N_CLAIM)
+            .map(|p| p.edges.iter().flat_map(|e| e.residues.iter().map(|r| r.mass)).collect())
+            .collect();
+        let mut masses: Vec<f64> = cfg.alphabet.residues.iter().map(|r| r.mass).collect();
+        masses.sort_by(f64::total_cmp);
+        masses.dedup_by(|a, b| (*a - *b).abs() < 0.005);
+        self.fragments = Some((
+            crate::fragments::FragmentPeaks::new(&spec.peaks, &lead, spec.precursor_charge),
+            crate::fragments::pairs(&spec.peaks),
+            masses,
+        ));
+    }
 }
 
 /// Statistics from matching a candidate's theoretical fragments against the
@@ -233,6 +261,11 @@ pub fn rerank_feature_names(has_intensity: bool) -> Vec<String> {
     names
 }
 
+/// Names of the reranker inputs taken from related spectra.
+pub fn group_feature_names() -> Vec<String> {
+    ["mean_score", "min_score", "found", "mean_logit", "sum_score", "relatives", "similarity"].iter().map(|s| format!("group_{s}")).collect()
+}
+
 /// Base residue characters spelled by a path (mods stripped to the base AA).
 pub(crate) fn path_bases(p: &Path) -> Vec<char> {
     p.edges
@@ -256,7 +289,7 @@ pub(crate) fn intensity_correlation(
     z: u8,
     tol: dn_core::Tolerance,
     im: &GbdtModel,
-    cache: &mut std::collections::HashMap<u64, f64>,
+    cache: &mut dn_graph::IntMap<f64>,
 ) -> (f32, f32) {
     use dn_core::mass::WATER;
     let l = res.len();
@@ -287,9 +320,13 @@ pub(crate) fn intensity_correlation(
                 | ((l as u64) << 25)
                 | ((n_basic_total as u64) << 33)
                 | ((n_basic_pre as u64) << 40);
+            // the charge is fixed within a spectrum but not between spectra
+            let shared = key | ((z as u64) << 48);
             let p = *cache.entry(key).or_insert_with(|| {
-                intensity_features(bases, k, is_y, z, &mut buf);
-                im.predict_raw(&buf).max(0.0)
+                im.remember(shared, || {
+                    intensity_features(bases, k, is_y, z, &mut buf);
+                    im.predict_raw(&buf).max(0.0)
+                })
             });
             let neutral = if is_y { suffix + WATER + model.cterm_mod } else { prefix + model.nterm_mod };
             let o = best_match(clean_peaks, neutral, tol).map(|i| i as f64 / max_int).unwrap_or(0.0);
@@ -348,7 +385,7 @@ pub(crate) fn candidate_feature_vec(
     cfg: &EngineConfig,
     total: f64,
     z: u8,
-    cache: &mut CandidateCache,
+    cache: &mut CandidateCache<'_>,
 ) -> Vec<f32> {
     let mut v = rerank_feature_vec(st, p, dp_rank, dp_score, best_dp, z, &cfg.scoring.enzyme);
     // PepNovo-style antisymmetry signal: fraction of this candidate's matched
@@ -381,6 +418,12 @@ pub(crate) fn candidate_feature_vec(
         );
         v.push(cos);
         v.push(pear);
+    }
+    if let Some((f, raw, alphabet)) = &cache.fragments {
+        v.extend_from_slice(&f.features(raw, res, z, alphabet)[..cfg.fragment_features]);
+    }
+    if cfg.groups.is_some() {
+        v.extend(cache.group.as_ref().map_or([0.0; crate::group::GR], |g| g.candidate(res)));
     }
     // NOTE: bidirectional (b/y) consensus shape (both/neither-confirmed residue
     // fractions) was tried as two reranker features and *measured worse* in a

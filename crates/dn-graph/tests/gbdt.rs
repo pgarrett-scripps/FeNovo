@@ -10,6 +10,7 @@ fn single_stump_splits() {
         learning_rate: 1.0,
         n_features: 1,
         feature_names: vec![],
+        memo: Default::default(),
         trees: vec![Tree {
             feature: vec![0, -1, -1],
             threshold: vec![0.5, 0.0, 0.0],

@@ -83,7 +83,7 @@ pub fn preprocess(spec: &Spectrum, alphabet: &Alphabet, cfg: &PrepConfig) -> Pro
     let (min_aa, max_aa) = (alphabet.min_mass, alphabet.max_mass);
 
     let mut neutral: Vec<NeutralPeak> = Vec::with_capacity(monos.len());
-    let mut anchors: Vec<f64> = Vec::new();
+    let mut anchors = Anchors::new(&aa_masses, (min_aa, max_aa), cfg.tolerance, monos.len());
     let mut ambiguous: Vec<&MonoPeak> = Vec::new();
     for m in &monos {
         match m.charge {
@@ -107,7 +107,7 @@ pub fn preprocess(spec: &Spectrum, alphabet: &Alphabet, cfg: &PrepConfig) -> Pro
             if nm <= 0.0 {
                 continue;
             }
-            let score = connectivity(nm, &anchors, &aa_masses, min_aa, max_aa, cfg.tolerance);
+            let score = anchors.connected(nm);
             // Prefer higher connectivity; break ties toward lower charge.
             let better = match best {
                 None => true,
@@ -209,27 +209,73 @@ fn ladder_members(peaks: &[Peak], consumed: &[bool], i: usize, z: u8, tol: Toler
     members
 }
 
-/// Number of anchors that sit an amino-acid mass away from `neutral` (within
-/// tolerance) — a proxy for "how well this neutral mass fits the sequence graph".
-fn connectivity(
-    neutral: f64,
-    anchors: &[f64],
-    aa_masses: &[f64],
-    min_aa: f64,
-    max_aa: f64,
+/// Neutral masses placed so far, indexed so that those an amino-acid mass away from a
+/// new one are found without reading all of them.
+struct Anchors<'a> {
+    aa_masses: &'a [f64],
+    range: (f64, f64),
     tol: Tolerance,
-) -> usize {
-    let mut count = 0;
-    for &a in anchors {
-        let d = (neutral - a).abs();
-        if d < min_aa - tol.window(min_aa) || d > max_aa + tol.window(max_aa) {
-            continue;
+    /// Lowest and highest mass difference of each group of overlapping residue windows.
+    groups: Vec<(f64, f64)>,
+    /// First anchor (plus 1) of each hashed mass bin, and the next one in the same bin.
+    head: Vec<u32>,
+    list: Vec<(f64, u32)>,
+}
+
+impl<'a> Anchors<'a> {
+    const BINS: usize = 1 << 12;
+    /// Bins per Da.
+    const PER_DA: f64 = 20.0;
+    /// Room for rounding at the edges of a group; `matches` decides.
+    const SLACK: f64 = 1e-6;
+
+    /// `aa_masses` ascending.
+    fn new(aa_masses: &'a [f64], (min_aa, max_aa): (f64, f64), tol: Tolerance, n: usize) -> Self {
+        let mut groups: Vec<(f64, f64)> = Vec::with_capacity(aa_masses.len());
+        for &m in aa_masses {
+            let w = tol.window(m) + Self::SLACK;
+            match groups.last_mut() {
+                Some(g) if m - w <= g.1 => g.1 = g.1.max(m + w),
+                _ => groups.push((m - w, m + w)),
+            }
         }
-        if aa_masses.iter().any(|&aa| (d - aa).abs() <= tol.window(aa)) {
-            count += 1;
-        }
+        let range = (min_aa - tol.window(min_aa), max_aa + tol.window(max_aa));
+        Self { aa_masses, range, tol, groups, head: vec![0; Self::BINS], list: Vec::with_capacity(n) }
     }
-    count
+    fn bin(mass: f64) -> i64 {
+        (mass * Self::PER_DA).floor() as i64
+    }
+    fn push(&mut self, mass: f64) {
+        let head = &mut self.head[Self::bin(mass) as usize % Self::BINS];
+        self.list.push((mass, *head));
+        *head = self.list.len() as u32;
+    }
+    /// Is this mass difference that of a residue?
+    fn matches(&self, d: f64) -> bool {
+        d >= self.range.0 && d <= self.range.1 && self.aa_masses.iter().any(|&aa| (d - aa).abs() <= self.tol.window(aa))
+    }
+    /// Number of anchors that sit an amino-acid mass away from `neutral` (within
+    /// tolerance) — a proxy for "how well this neutral mass fits the sequence graph".
+    fn connected(&self, neutral: f64) -> usize {
+        let mut count = 0;
+        // the groups do not overlap, so no anchor is counted twice
+        for &(near, far) in &self.groups {
+            for (lo, hi) in [(neutral - far, neutral - near), (neutral + near, neutral + far)] {
+                for b in Self::bin(lo)..=Self::bin(hi) {
+                    let mut k = self.head[b as usize % Self::BINS];
+                    while k != 0 {
+                        let (a, next) = self.list[k as usize - 1];
+                        // a hashed bin also holds other masses
+                        if Self::bin(a) == b && a >= lo && a <= hi && self.matches((neutral - a).abs()) {
+                            count += 1;
+                        }
+                        k = next;
+                    }
+                }
+            }
+        }
+        count
+    }
 }
 
 fn aa_mass_table(alphabet: &Alphabet) -> Vec<f64> {
@@ -304,4 +350,37 @@ fn rank_filter(peaks: &[NeutralPeak], window: f64, top_n: usize) -> Vec<NeutralP
         start = end;
     }
     peaks.iter().zip(keep).filter_map(|(p, k)| if k { Some(*p) } else { None }).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn indexed_anchors_give_the_same_counts_as_reading_all_of_them() {
+        // K and Q overlap at the widest tolerance and are apart at the others
+        let aa = [57.02146, 71.03711, 113.08406, 115.02694, 128.05858, 128.09496, 147.0354, 186.07931];
+        let mut seed = 7u64;
+        let mut next = |n: u64| { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; seed % n };
+        let mut found = 0;
+        for tol in [Tolerance::Ppm(20.0), Tolerance::Ppm(45.0), Tolerance::Ppm(400.0), Tolerance::Da(0.5)] {
+            let mut index = Anchors::new(&aa, (aa[0], aa[7]), tol, 0);
+            let mut all: Vec<f64> = Vec::new();
+            for _ in 0..1500 {
+                // residue steps from an earlier anchor, some exactly on a window's edge
+                let step = aa[next(8) as usize] + [0.0, 1.0, -1.0, 0.7, 1.3][next(5) as usize] * tol.window(aa[next(8) as usize]);
+                let m = match all.len() {
+                    0 => 500.0,
+                    n if next(2) == 0 => (all[next(n as u64) as usize] + if next(2) == 0 { step } else { -step }).abs(),
+                    _ => next(3_000_000) as f64 / 1000.0,
+                };
+                let slow = all.iter().filter(|a| index.matches((m - **a).abs())).count();
+                assert_eq!(index.connected(m), slow, "{m} {tol:?}");
+                found += slow;
+                index.push(m);
+                all.push(m);
+            }
+        }
+        assert!(found > 1000);
+    }
 }

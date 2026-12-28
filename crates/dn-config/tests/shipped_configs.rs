@@ -90,3 +90,13 @@ fn unknown_denovo_keys_are_ignored() {
 fn missing_config_is_an_error() {
     assert!(dn_config::load(Path::new("/nonexistent/config.json")).is_err());
 }
+
+/// The whole-path models rerank every candidate, and 25 is their default: on 2,500
+/// development spectra each it was within 0.5 points of 100 on three datasets.
+#[test]
+fn whole_path_configs_keep_25_candidates() {
+    for name in ["nine_species_crf.json", "nonenz_crf.json"] {
+        let cfg = load(name);
+        assert_eq!((cfg.k, cfg.rerank_topm, cfg.refine_keep_margin), (25, 0, Some(0.0)), "{name}");
+    }
+}

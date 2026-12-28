@@ -1,0 +1,47 @@
+{
+  "database": {
+    "static_mods": {
+      "C": 57.02146
+    },
+    "variable_mods": {
+      "M": [
+        15.9949
+      ],
+      "N": [
+        0.98402
+      ],
+      "Q": [
+        0.98402
+      ]
+    },
+    "ion_kinds": [
+      "b",
+      "y"
+    ]
+  },
+  "fragment_tol": {
+    "ppm": [
+      -45,
+      45
+    ]
+  },
+  "max_fragment_charge": 2,
+  "candidates": 25,
+  "deisotope": true,
+  "max_peaks": 200,
+  "denovo": {
+    "emit_tags": false,
+    "min_peptide_confidence": 0.0,
+    "fragmentation": "hcd",
+    "aa_prior_weight": 40,
+    "tryptic_cterm_bonus": 0,
+    "tryptic_internal_penalty": 0,
+    "node_merge_ppm": 3,
+    "node_score_offset": 0.5,
+    "refine": true,
+    "rerank_topm": 0,
+    "refine_m": 10,
+    "refine_gate": 1.0,
+    "refine_keep_margin": 0
+  }
+}

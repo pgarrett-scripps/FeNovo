@@ -165,6 +165,34 @@ pub struct GbdtModel {
     pub n_features: usize,
     #[serde(default)]
     pub feature_names: Vec<String>,
+    #[serde(skip)]
+    pub memo: Memo,
+}
+
+/// Hasher for keys that are already well-packed integers (one multiply).
+#[derive(Default, Clone, Copy)]
+pub struct IntHasher(u64);
+impl std::hash::Hasher for IntHasher {
+    fn finish(&self) -> u64 { self.0 }
+    fn write(&mut self, b: &[u8]) { for &x in b { self.write_u64(u64::from(x)); } }
+    fn write_u64(&mut self, x: u64) { self.0 = (self.0 ^ x).wrapping_mul(0x9E37_79B9_7F4A_7C15); self.0 ^= self.0 >> 32; }
+}
+pub type IntMap<V> = std::collections::HashMap<u64, V, std::hash::BuildHasherDefault<IntHasher>>;
+
+const SHARDS: usize = 256;
+/// Most predictions remembered per shard (about 2 million in all).
+const SHARD_MAX: usize = 8192;
+
+/// Predictions shared by all threads, for models whose inputs repeat between spectra.
+pub struct Memo(Vec<std::sync::RwLock<IntMap<f64>>>);
+impl Default for Memo {
+    fn default() -> Self { Memo((0..SHARDS).map(|_| Default::default()).collect()) }
+}
+impl Clone for Memo {
+    fn clone(&self) -> Self { Memo::default() }
+}
+impl std::fmt::Debug for Memo {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { f.write_str("Memo") }
 }
 
 fn default_lr() -> f64 {
@@ -198,6 +226,21 @@ impl GbdtModel {
             }
         }
         acc
+    }
+
+    /// The value `fill` computes with this model, remembered under `key`, which must
+    /// determine it completely.
+    pub fn remember(&self, key: u64, fill: impl FnOnce() -> f64) -> f64 {
+        let shard = &self.memo.0[(key.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 56) as usize];
+        if let Some(v) = shard.read().unwrap().get(&key) {
+            return *v;
+        }
+        let v = fill();
+        let mut w = shard.write().unwrap();
+        if w.len() < SHARD_MAX {
+            w.insert(key, v);
+        }
+        v
     }
 
     /// Probability of the positive class.

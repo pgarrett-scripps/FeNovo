@@ -19,7 +19,7 @@ pub mod model;
 pub use features::{
     edge_features, intensity_features, FeatureCtx, EDGE_N_FEATURES, INTENSITY_N_FEATURES, N_FEATURES,
 };
-pub use model::{aa_class, GbdtModel, KmerSet};
+pub use model::{aa_class, GbdtModel, IntMap, KmerSet};
 
 /// What an edge spells: indices into [`SpectrumGraph::residues`].
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -118,6 +118,25 @@ pub fn build_graph_scored(
     cfg: &ScoringConfig,
     node_scorer: Option<&GbdtModel>,
     edge_scorer: Option<&GbdtModel>,
+) -> SpectrumGraph {
+    build(spec, alphabet, model, cfg, node_scorer, edge_scorer, true)
+}
+
+/// Total residue mass and ascending node masses of the graph [`build_graph`] would
+/// return, without scoring nodes or building edges.
+pub fn node_masses(spec: &ProcessedSpectrum, alphabet: &Alphabet, model: &IonModel, cfg: &ScoringConfig) -> (f64, Vec<f64>) {
+    let g = build(spec, alphabet, model, cfg, None, None, false);
+    (g.total_residue_mass, g.nodes.iter().map(|n| n.mass).collect())
+}
+
+fn build(
+    spec: &ProcessedSpectrum,
+    alphabet: &Alphabet,
+    model: &IonModel,
+    cfg: &ScoringConfig,
+    node_scorer: Option<&GbdtModel>,
+    edge_scorer: Option<&GbdtModel>,
+    with_edges: bool,
 ) -> SpectrumGraph {
     let total = model.total_residue_mass(spec.precursor_neutral_mass);
     let max_intensity = spec.max_intensity() as f64;
@@ -262,6 +281,7 @@ pub fn build_graph_scored(
     }
 
     let adj = match (edge_scorer, &node_feats) {
+        _ if !with_edges => Vec::new(),
         (Some(em), Some(feats)) => {
             build_edges_scored(&nodes, alphabet, cfg, em, feats, total, spec.precursor_charge)
         }
@@ -272,7 +292,7 @@ pub fn build_graph_scored(
     // amino-acid ladder. A real cleavage node has neighbours one residue away on
     // both sides; isolated noise does not. Propagate intensity-weighted base
     // scores along single-residue edges for `ladder_hops` hops (decayed).
-    if node_scorer.is_none() && cfg.ladder_weight != 0.0 {
+    if with_edges && node_scorer.is_none() && cfg.ladder_weight != 0.0 {
         apply_ladder_support(&mut nodes, &adj, cfg);
     }
 

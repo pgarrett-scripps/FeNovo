@@ -17,7 +17,7 @@ use dn_core::{Peak, ResultKind, Spectrum};
 use dn_engine::{
     candidate_training_rows, edge_feature_names, edge_training_rows, intensity_feature_names,
     intensity_training_rows, neutral_loss_recovery, node_feature_names, node_training_rows, oracle_candidates,
-    reconstructability, rerank_feature_names, sequence_all, top1_provenance, top_peptide_score, EngineConfig,
+    reconstructability, sequence_all, top1_provenance, top_peptide_score, EngineConfig,
 };
 use rayon::prelude::*;
 use std::io::Write;
@@ -311,7 +311,11 @@ pub fn run_train_dump(
     let names = match kind {
         DumpKind::Node => node_feature_names(),
         DumpKind::Edge => edge_feature_names(),
-        DumpKind::Candidate => rerank_feature_names(cfg.intensity_model.is_some()),
+        DumpKind::Candidate => {
+            let mut n = cfg.rerank_feature_names();
+            if cfg.groups.is_some() { n.extend(dn_engine::group_feature_names()); }
+            n
+        }
         DumpKind::Intensity => intensity_feature_names(),
     };
     // Candidate dumps carry a per-spectrum group id (qid) so a learning-to-rank

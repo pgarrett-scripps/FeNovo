@@ -109,6 +109,21 @@ pub struct ModelArgs {
     /// Trained fragment-intensity model (adds intensity-correlation features).
     #[arg(long)]
     pub intensity_model: Option<PathBuf>,
+    /// Whole-path (CRF) scorer; replaces the node scorer and k-best search.
+    #[arg(long)]
+    pub crf_model: Option<PathBuf>,
+    /// Node lists of related spectra (from `crf nodes`); needs --group-rel.
+    #[arg(long, requires = "group_rel")]
+    pub group_lists: Option<PathBuf>,
+    /// Relatives per spectrum: `id<TAB>count<TAB>index:cosine ...`.
+    #[arg(long)]
+    pub group_rel: Option<PathBuf>,
+    /// Least weighted support of a node borrowed from relatives.
+    #[arg(long, default_value_t = 0.2)]
+    pub borrow_min: f64,
+    /// Most nodes borrowed per spectrum.
+    #[arg(long, default_value_t = 30)]
+    pub borrow_max: usize,
 }
 
 /// A named model flag and the config field it fills.
@@ -119,7 +134,11 @@ impl ModelArgs {
         let slots: [ModelSlot; 4] = [
             ("node", &self.model, |c, m| c.node_model = Some(m)),
             ("edge", &self.edge_model, |c, m| c.edge_model = Some(m)),
-            ("rerank", &self.rerank_model, |c, m| c.rerank_model = Some(m)),
+            ("rerank", &self.rerank_model, |c, m| {
+                c.fragment_features =
+                    m.feature_names.iter().filter(|n| dn_engine::fragments::NAMES.contains(&n.as_str())).count();
+                c.rerank_model = Some(m)
+            }),
             ("intensity", &self.intensity_model, |c, m| c.intensity_model = Some(m)),
         ];
         for (label, path, set) in slots {
@@ -132,6 +151,15 @@ impl ModelArgs {
                 m.n_features
             );
             set(cfg, m);
+        }
+        if let Some(p) = &self.crf_model {
+            let c = dn_engine::crf::Crf::load(&p.to_string_lossy(), cfg);
+            cfg.crf = Some(Arc::new(c));
+        }
+        if let (Some(l), Some(r)) = (&self.group_lists, &self.group_rel) {
+            cfg.borrow_min = self.borrow_min;
+            cfg.borrow_max = self.borrow_max;
+            cfg.groups = Some(Arc::new(dn_engine::group::GroupDb::load(&l.to_string_lossy(), &r.to_string_lossy())?));
         }
         Ok(())
     }

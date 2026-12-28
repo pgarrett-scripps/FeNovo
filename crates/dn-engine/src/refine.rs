@@ -17,6 +17,48 @@ pub(crate) const REFINE_MAX_SEG_RES: usize = 5;
 // mass-equal split whose internal cleavage is unseen; the magnitude is inert
 // (measured), so a fixed value suffices.
 pub(crate) const REFINE_MISSING_PENALTY: f64 = 0.5;
+// A segment mass is a difference of residue-mass sums, so it is exact: a tight
+// window only needs to absorb float error and isobaric residues (I/L).
+const REFINE_SUM_WIN: f64 = 0.02;
+
+/// Which masses a few residues can add up to, so the search can drop dead ends early.
+pub(crate) struct SumTable { masses: Vec<f64>, /** bit k-1: k residues reach this bin */ reach: Vec<u8> }
+
+impl SumTable {
+    const BIN: f64 = 0.005;
+    /// Slack around a sum: the search window and some room for rounding.
+    const SLACK: f64 = REFINE_SUM_WIN + 1e-6;
+
+    fn new(alphabet: &Alphabet) -> Self {
+        fn fill(m: &[f64], sum: f64, k: usize, reach: &mut [u8]) {
+            for (i, r) in m.iter().enumerate() {
+                let s = sum + r;
+                if s > REFINE_MAX_SEG_MASS + 1.0 { continue; }
+                let lo = ((s - SumTable::SLACK) / SumTable::BIN).floor().max(0.0) as usize;
+                let hi = ((s + SumTable::SLACK) / SumTable::BIN).floor() as usize;
+                for b in reach.iter_mut().take(hi + 1).skip(lo) { *b |= 1 << k; }
+                if k + 1 < REFINE_MAX_SEG_RES { fill(&m[i..], s, k + 1, reach); }
+            }
+        }
+        let masses: Vec<f64> = alphabet.residues.iter().map(|r| r.mass).collect();
+        let mut reach = vec![0u8; ((REFINE_MAX_SEG_MASS + 2.0) / Self::BIN) as usize];
+        fill(&masses, 0.0, 0, &mut reach);
+        SumTable { masses, reach }
+    }
+    /// The table of an alphabet, built once per process.
+    pub(crate) fn of(alphabet: &Alphabet) -> Arc<Self> {
+        static ALL: std::sync::Mutex<Vec<Arc<SumTable>>> = std::sync::Mutex::new(Vec::new());
+        let mut all = ALL.lock().unwrap();
+        let same = |t: &&Arc<SumTable>| t.masses.len() == alphabet.residues.len() && t.masses.iter().zip(&alphabet.residues).all(|(a, r)| *a == r.mass);
+        if let Some(t) = all.iter().find(same) { return t.clone(); }
+        all.push(Arc::new(Self::new(alphabet)));
+        all.last().unwrap().clone()
+    }
+    /// Can 1 to `most` residues add up to `mass`? May say yes wrongly, never no.
+    fn reachable(&self, mass: f64, most: usize) -> bool {
+        most > 0 && self.reach.get((mass / Self::BIN) as usize).is_none_or(|b| b & ((1u16 << most) - 1) as u8 != 0)
+    }
+}
 
 /// Context for refinement: the observed peaks under the ion model. Cleavage
 /// evidence is the **primary b/y** match only — including a-ions/loss satellites
@@ -37,6 +79,7 @@ pub(crate) struct RefineCtx<'a> {
     /// (per-spectrum-fixed) ctx, so caching on their bit patterns is exact — no
     /// accuracy change, just avoided re-enumeration.
     pub(crate) arr_cache: ArrangementCache,
+    pub(crate) sums: Arc<SumTable>,
 }
 
 impl RefineCtx<'_> {
@@ -106,9 +149,6 @@ pub(crate) fn best_arrangement_uncached(
     n_off: f64,
     ctx: &RefineCtx,
 ) -> Option<Vec<dn_core::ResidueLabel>> {
-    // seg_mass is a difference of residue-mass sums, so it is exact: a tight
-    // window only needs to absorb float error and isobaric residues (I/L).
-    pub(crate) const SUM_WIN: f64 = 0.02;
     // The search carries residue INDICES, not labels.
     //
     // `ResidueLabel` owns a `String` symbol, so building one costs a heap
@@ -151,7 +191,7 @@ pub(crate) fn best_arrangement_uncached(
                 if better {
                     *best = Some((score, cur.len(), cur.clone()));
                 }
-            } else if rem2 > seg_win {
+            } else if rem2 > seg_win && ctx.sums.reachable(rem2, ctx.max_seg_res - cur.len()) {
                 let new_prefix = abs_prefix + r.mass;
                 dfs(rem2, new_prefix, score + ctx.internal_delta(new_prefix), seg_win, ctx, cur, best);
             }
@@ -159,7 +199,7 @@ pub(crate) fn best_arrangement_uncached(
         }
     }
 
-    dfs(seg_mass, n_off, 0.0, SUM_WIN, ctx, &mut cur, &mut best);
+    dfs(seg_mass, n_off, 0.0, REFINE_SUM_WIN, ctx, &mut cur, &mut best);
     best.map(|(_, _, seq)| {
         seq.iter()
             .map(|&i| dn_core::ResidueLabel::from(&ctx.alphabet.residues[i as usize]))
@@ -261,4 +301,27 @@ pub(crate) fn refine_to_fixpoint(
         }
     }
     (cur, cur_lin)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sum_table_never_rules_out_a_possible_sum() {
+        let a = Alphabet::standard();
+        let t = SumTable::of(&a);
+        let m: Vec<f64> = a.residues.iter().map(|r| r.mass).collect();
+        for x in &m {
+            for y in &m {
+                for off in [-REFINE_SUM_WIN, 0.0, REFINE_SUM_WIN] {
+                    assert!(t.reachable(x + off, 1));
+                    assert!(t.reachable(x + y + off, 2));
+                }
+            }
+        }
+        assert!(!t.reachable(60.0, 4)); // between glycine and alanine
+        assert!(!t.reachable(m[0], 0));
+        assert!(!t.reachable(2.0 * m[0], 1) || m.iter().any(|x| (x - 2.0 * m[0]).abs() < 0.05));
+    }
 }

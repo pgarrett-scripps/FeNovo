@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 470" font-family="Helvetica, Arial, sans-serif" role="img" aria-label="FeNovo: find spectra of the same peptide, share their fragments, search and rank paths, then vote">
+<rect width="1200" height="470" rx="10" fill="#ffffff"/>
+<rect x="20" y="20" width="275" height="430" rx="8" fill="#f6f8fa" stroke="#d5dbe3"/>
+<text x="38" y="52" font-size="18" fill="#1f2933" text-anchor="start" font-weight="bold">1  Find related spectra</text>
+<text x="38" y="78" font-size="14.5" fill="#5f6c7b" text-anchor="start" font-weight="normal">Same precursor mass, similar</text>
+<text x="38" y="98" font-size="14.5" fill="#5f6c7b" text-anchor="start" font-weight="normal">peaks. No labels are used.</text>
+<rect x="315" y="20" width="275" height="430" rx="8" fill="#f6f8fa" stroke="#d5dbe3"/>
+<text x="333" y="52" font-size="18" fill="#1f2933" text-anchor="start" font-weight="bold">2  Share fragments</text>
+<text x="333" y="78" font-size="14.5" fill="#5f6c7b" text-anchor="start" font-weight="normal">Each spectrum borrows the</text>
+<text x="333" y="98" font-size="14.5" fill="#5f6c7b" text-anchor="start" font-weight="normal">fragments its relatives saw.</text>
+<path d="M298 226 L312 235 L298 244 Z" fill="#5f6c7b"/>
+<rect x="610" y="20" width="275" height="430" rx="8" fill="#f6f8fa" stroke="#d5dbe3"/>
+<text x="628" y="52" font-size="18" fill="#1f2933" text-anchor="start" font-weight="bold">3  Search and rank</text>
+<text x="628" y="78" font-size="14.5" fill="#5f6c7b" text-anchor="start" font-weight="normal">Keep the 25 best paths, rerank</text>
+<text x="628" y="98" font-size="14.5" fill="#5f6c7b" text-anchor="start" font-weight="normal">and refine them.</text>
+<path d="M593 226 L607 235 L593 244 Z" fill="#5f6c7b"/>
+<rect x="905" y="20" width="275" height="430" rx="8" fill="#f6f8fa" stroke="#d5dbe3"/>
+<text x="923" y="52" font-size="18" fill="#1f2933" text-anchor="start" font-weight="bold">4  Vote</text>
+<text x="923" y="78" font-size="14.5" fill="#5f6c7b" text-anchor="start" font-weight="normal">Related spectra pool their</text>
+<text x="923" y="98" font-size="14.5" fill="#5f6c7b" text-anchor="start" font-weight="normal">answers and set a confidence.</text>
+<path d="M888 226 L902 235 L888 244 Z" fill="#5f6c7b"/>
+<line x1="36" y1="205" x2="279" y2="205" stroke="#5f6c7b" stroke-width="1.2" stroke-linecap="round"/>
+<line x1="76" y1="205" x2="76" y2="194" stroke="#b4bdc9" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="140" y1="205" x2="140" y2="194" stroke="#b4bdc9" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="236" y1="205" x2="236" y2="194" stroke="#b4bdc9" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="60" y1="205" x2="60" y2="175" stroke="#2f6fb3" stroke-width="3.5" stroke-linecap="round"/>
+<line x1="91" y1="205" x2="91" y2="159" stroke="#2f6fb3" stroke-width="3.5" stroke-linecap="round"/>
+<line x1="154" y1="205" x2="154" y2="143" stroke="#2f6fb3" stroke-width="3.5" stroke-linecap="round"/>
+<line x1="222" y1="205" x2="222" y2="165" stroke="#2f6fb3" stroke-width="3.5" stroke-linecap="round"/>
+<line x1="256" y1="205" x2="256" y2="177" stroke="#2f6fb3" stroke-width="3.5" stroke-linecap="round"/>
+<text x="36" y="225" font-size="13.5" fill="#5f6c7b" text-anchor="start" font-weight="normal">spectrum A</text>
+<line x1="36" y1="305" x2="279" y2="305" stroke="#5f6c7b" stroke-width="1.2" stroke-linecap="round"/>
+<line x1="108" y1="305" x2="108" y2="294" stroke="#b4bdc9" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="172" y1="305" x2="172" y2="294" stroke="#b4bdc9" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="246" y1="305" x2="246" y2="294" stroke="#b4bdc9" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="91" y1="305" x2="91" y2="259" stroke="#d9731a" stroke-width="3.5" stroke-linecap="round"/>
+<line x1="126" y1="305" x2="126" y2="267" stroke="#d9731a" stroke-width="3.5" stroke-linecap="round"/>
+<line x1="154" y1="305" x2="154" y2="243" stroke="#d9731a" stroke-width="3.5" stroke-linecap="round"/>
+<line x1="188" y1="305" x2="188" y2="253" stroke="#d9731a" stroke-width="3.5" stroke-linecap="round"/>
+<line x1="256" y1="305" x2="256" y2="277" stroke="#d9731a" stroke-width="3.5" stroke-linecap="round"/>
+<text x="36" y="325" font-size="13.5" fill="#5f6c7b" text-anchor="start" font-weight="normal">relative B</text>
+<line x1="36" y1="405" x2="279" y2="405" stroke="#5f6c7b" stroke-width="1.2" stroke-linecap="round"/>
+<line x1="70" y1="405" x2="70" y2="394" stroke="#b4bdc9" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="206" y1="405" x2="206" y2="394" stroke="#b4bdc9" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="241" y1="405" x2="241" y2="394" stroke="#b4bdc9" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="60" y1="405" x2="60" y2="375" stroke="#d9731a" stroke-width="3.5" stroke-linecap="round"/>
+<line x1="91" y1="405" x2="91" y2="359" stroke="#d9731a" stroke-width="3.5" stroke-linecap="round"/>
+<line x1="126" y1="405" x2="126" y2="367" stroke="#d9731a" stroke-width="3.5" stroke-linecap="round"/>
+<line x1="188" y1="405" x2="188" y2="353" stroke="#d9731a" stroke-width="3.5" stroke-linecap="round"/>
+<line x1="222" y1="405" x2="222" y2="365" stroke="#d9731a" stroke-width="3.5" stroke-linecap="round"/>
+<line x1="256" y1="405" x2="256" y2="377" stroke="#d9731a" stroke-width="3.5" stroke-linecap="round"/>
+<text x="36" y="425" font-size="13.5" fill="#5f6c7b" text-anchor="start" font-weight="normal">relative C</text>
+<line x1="337" y1="255" x2="355" y2="255" stroke="#2f6fb3" stroke-width="3" stroke-linecap="round"/>
+<line x1="355" y1="255" x2="386" y2="255" stroke="#2f6fb3" stroke-width="3" stroke-linecap="round"/>
+<line x1="386" y1="255" x2="421" y2="255" stroke="#d9731a" stroke-width="3" stroke-linecap="round"/>
+<line x1="421" y1="255" x2="449" y2="255" stroke="#d9731a" stroke-width="3" stroke-linecap="round"/>
+<line x1="449" y1="255" x2="483" y2="255" stroke="#d9731a" stroke-width="3" stroke-linecap="round"/>
+<line x1="483" y1="255" x2="517" y2="255" stroke="#d9731a" stroke-width="3" stroke-linecap="round"/>
+<line x1="517" y1="255" x2="551" y2="255" stroke="#2f6fb3" stroke-width="3" stroke-linecap="round"/>
+<line x1="551" y1="255" x2="572" y2="255" stroke="#2f6fb3" stroke-width="3" stroke-linecap="round"/>
+<path d="M355 255 Q388.0 197 421 255" fill="none" stroke="#aeb8c4" stroke-width="1.5" stroke-dasharray="4 4"/>
+<path d="M421 255 Q452.0 197 483 255" fill="none" stroke="#aeb8c4" stroke-width="1.5" stroke-dasharray="4 4"/>
+<path d="M449 255 Q483.0 313 517 255" fill="none" stroke="#aeb8c4" stroke-width="1.5" stroke-dasharray="4 4"/>
+<path d="M517 255 Q544.5 313 572 255" fill="none" stroke="#aeb8c4" stroke-width="1.5" stroke-dasharray="4 4"/>
+<path d="M337 255 Q361.5 313 386 255" fill="none" stroke="#aeb8c4" stroke-width="1.5" stroke-dasharray="4 4"/>
+<circle cx="337" cy="255" r="8.5" fill="#2f6fb3" stroke="#ffffff" stroke-width="2"/>
+<circle cx="355" cy="255" r="8.5" fill="#2f6fb3" stroke="#ffffff" stroke-width="2"/>
+<circle cx="386" cy="255" r="8.5" fill="#2f6fb3" stroke="#ffffff" stroke-width="2"/>
+<circle cx="421" cy="255" r="8.5" fill="#d9731a" stroke="#ffffff" stroke-width="2"/>
+<circle cx="449" cy="255" r="8.5" fill="#2f6fb3" stroke="#ffffff" stroke-width="2"/>
+<circle cx="483" cy="255" r="8.5" fill="#d9731a" stroke="#ffffff" stroke-width="2"/>
+<circle cx="517" cy="255" r="8.5" fill="#2f6fb3" stroke="#ffffff" stroke-width="2"/>
+<circle cx="551" cy="255" r="8.5" fill="#2f6fb3" stroke="#ffffff" stroke-width="2"/>
+<circle cx="572" cy="255" r="8.5" fill="#2f6fb3" stroke="#ffffff" stroke-width="2"/>
+<text x="452" y="178" font-size="14" fill="#5f6c7b" text-anchor="middle" font-weight="normal">graph of spectrum A</text>
+<circle cx="349" cy="340" r="6.5" fill="#2f6fb3"/>
+<text x="365" y="345" font-size="14" fill="#1f2933" text-anchor="start" font-weight="normal">seen in spectrum A</text>
+<circle cx="349" cy="366" r="6.5" fill="#d9731a"/>
+<text x="365" y="371" font-size="14" fill="#1f2933" text-anchor="start" font-weight="normal">borrowed from B and C</text>
+<line x1="341" y1="392" x2="358" y2="392" stroke="#aeb8c4" stroke-width="2" stroke-linecap="round" stroke-dasharray="4 4"/>
+<text x="365" y="397" font-size="14" fill="#1f2933" text-anchor="start" font-weight="normal">other residue paths</text>
+<text x="628" y="178" font-size="17" fill="#1f2933" text-anchor="start" font-weight="bold" font-family="Menlo, Consolas, monospace">SAVELTDK</text>
+<rect x="740" y="165" width="125" height="14" rx="3" fill="#2f6fb3"/>
+<text x="628" y="222" font-size="17" fill="#5f6c7b" text-anchor="start" font-weight="normal" font-family="Menlo, Consolas, monospace">ASVELTDK</text>
+<rect x="740" y="209" width="78" height="14" rx="3" fill="#a9c3df"/>
+<text x="628" y="266" font-size="17" fill="#5f6c7b" text-anchor="start" font-weight="normal" font-family="Menlo, Consolas, monospace">SAVETLDK</text>
+<rect x="740" y="253" width="50" height="14" rx="3" fill="#a9c3df"/>
+<text x="628" y="310" font-size="17" fill="#5f6c7b" text-anchor="start" font-weight="normal" font-family="Menlo, Consolas, monospace">TGVELTDK</text>
+<rect x="740" y="297" width="34" height="14" rx="3" fill="#a9c3df"/>
+<text x="628" y="354" font-size="17" fill="#5f6c7b" text-anchor="start" font-weight="normal" font-family="Menlo, Consolas, monospace">SAVDLTEK</text>
+<rect x="740" y="341" width="20" height="14" rx="3" fill="#a9c3df"/>
+<text x="628" y="404" font-size="13.5" fill="#5f6c7b" text-anchor="start" font-weight="normal">Boosted trees score each path on</text>
+<text x="628" y="423" font-size="13.5" fill="#5f6c7b" text-anchor="start" font-weight="normal">matched and predicted fragments.</text>
+<text x="923" y="172" font-size="15" fill="#5f6c7b" text-anchor="start" font-weight="normal">A</text>
+<text x="951" y="172" font-size="17" fill="#1f2933" text-anchor="start" font-weight="normal" font-family="Menlo, Consolas, monospace">SAVELTDK</text>
+<text x="923" y="202" font-size="15" fill="#5f6c7b" text-anchor="start" font-weight="normal">B</text>
+<text x="951" y="202" font-size="17" fill="#1f2933" text-anchor="start" font-weight="normal" font-family="Menlo, Consolas, monospace">SAVELTDK</text>
+<text x="923" y="232" font-size="15" fill="#5f6c7b" text-anchor="start" font-weight="normal">C</text>
+<text x="951" y="232" font-size="17" fill="#5f6c7b" text-anchor="start" font-weight="normal" font-family="Menlo, Consolas, monospace">ASVELTDK</text>
+<line x1="923" y1="250" x2="1162" y2="250" stroke="#d5dbe3" stroke-width="1.5" stroke-linecap="round"/>
+<text x="923" y="276" font-size="14" fill="#5f6c7b" text-anchor="start" font-weight="normal">Answer for A, B and C</text>
+<rect x="927.0" y="326.1" width="21" height="45.9" rx="2.5" fill="#2f6fb3" fill-opacity="0.38"/>
+<text x="937.5" y="394" font-size="18" fill="#1f2933" text-anchor="middle" font-weight="bold" font-family="Menlo, Consolas, monospace">S</text>
+<rect x="956.5" y="323.2" width="21" height="48.8" rx="2.5" fill="#2f6fb3" fill-opacity="0.45"/>
+<text x="967.0" y="394" font-size="18" fill="#1f2933" text-anchor="middle" font-weight="bold" font-family="Menlo, Consolas, monospace">A</text>
+<rect x="986.0" y="301.7" width="21" height="70.3" rx="2.5" fill="#2f6fb3" fill-opacity="0.92"/>
+<text x="996.5" y="394" font-size="18" fill="#1f2933" text-anchor="middle" font-weight="bold" font-family="Menlo, Consolas, monospace">V</text>
+<rect x="1015.5" y="300.2" width="21" height="71.8" rx="2.5" fill="#2f6fb3" fill-opacity="0.95"/>
+<text x="1026.0" y="394" font-size="18" fill="#1f2933" text-anchor="middle" font-weight="bold" font-family="Menlo, Consolas, monospace">E</text>
+<rect x="1045.0" y="301.0" width="21" height="71.0" rx="2.5" fill="#2f6fb3" fill-opacity="0.93"/>
+<text x="1055.5" y="394" font-size="18" fill="#1f2933" text-anchor="middle" font-weight="bold" font-family="Menlo, Consolas, monospace">L</text>
+<rect x="1074.5" y="303.2" width="21" height="68.8" rx="2.5" fill="#2f6fb3" fill-opacity="0.89"/>
+<text x="1085.0" y="394" font-size="18" fill="#1f2933" text-anchor="middle" font-weight="bold" font-family="Menlo, Consolas, monospace">T</text>
+<rect x="1104.0" y="305.4" width="21" height="66.6" rx="2.5" fill="#2f6fb3" fill-opacity="0.84"/>
+<text x="1114.5" y="394" font-size="18" fill="#1f2933" text-anchor="middle" font-weight="bold" font-family="Menlo, Consolas, monospace">D</text>
+<rect x="1133.5" y="300.2" width="21" height="71.8" rx="2.5" fill="#2f6fb3" fill-opacity="0.95"/>
+<text x="1144.0" y="394" font-size="18" fill="#1f2933" text-anchor="middle" font-weight="bold" font-family="Menlo, Consolas, monospace">K</text>
+<text x="923" y="423" font-size="13.5" fill="#5f6c7b" text-anchor="start" font-weight="normal">Confidence per residue and peptide</text>
+</svg>
